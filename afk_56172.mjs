@@ -24,6 +24,19 @@ function fmtNum(n) {
 }
 
 async function loginAndBoot(page) {
+  const preUrl = new URL("login1.php", GAME_URL).toString();
+  const t0 = Date.now();
+  try {
+    const res = await fetch(preUrl, { signal: AbortSignal.timeout(10000) });
+    console.log(`[BOOT] Preflight ${preUrl} -> HTTP ${res.status} (${Date.now() - t0}ms)`);
+  } catch (e) {
+    console.warn(`[BOOT] Preflight ${preUrl} failed (${Date.now() - t0}ms): ${e?.name || ""} ${e?.message || e}`);
+  }
+
+  await page.route("**/*libs.baidu.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/javascript", body: "/* stubbed */" })
+  );
+
   await page.route("**/manifest.json*", async (route) => {
     const resp = await route.fetch();
     let text = await resp.text();
@@ -37,15 +50,25 @@ async function loginAndBoot(page) {
     await route.fulfill({ response: resp, body: text, contentType: "application/json" });
   });
 
-  await page.goto(GAME_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
-  await page.waitForTimeout(1500);
+  await page.goto(GAME_URL, { waitUntil: "commit", timeout: 30000 });
 
-  const loginFrame = page.frames().find((f) => f.url().includes("login1.php")) || page;
+  let loginFrame = null;
+  for (let i = 0; i < 30; i++) {
+    loginFrame = page.frames().find((f) => f.url().includes("login1.php"));
+    if (loginFrame && (await loginFrame.locator("#username").count().catch(() => 0)) > 0) break;
+    await page.waitForTimeout(1000);
+  }
+  if (!loginFrame) loginFrame = page;
+
   if ((await loginFrame.locator("#username").count()) > 0) {
+    console.log("[BOOT] Submitting login form...");
     await loginFrame.locator("#username").fill(USERNAME);
     await loginFrame.locator("#password").fill(PASSWORD);
     await loginFrame.evaluate(() => typeof checkLoginForm === "function" && checkLoginForm());
-    await page.waitForTimeout(4500);
+    for (let i = 0; i < 20; i++) {
+      if (page.frames().some((f) => f.url().includes("indexlogin.html"))) break;
+      await page.waitForTimeout(1000);
+    }
   }
 
   // Close login announcement popup if present
