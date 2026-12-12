@@ -71,17 +71,30 @@ async function loginAndBoot(page) {
     }
   }
 
-  // Close login announcement popup if present
-  await page.mouse.click(478, 178);
-  await page.waitForTimeout(600);
-
-  const lf = page.frames().find((f) => f.url().includes("indexlogin.html"));
+  let lf = null;
+  for (let i = 0; i < 30; i++) {
+    lf = page.frames().find((f) => f.url().includes("indexlogin.html"));
+    if (lf) {
+      const ready = await lf.evaluate(() => Boolean(window.Main?.init?.openId && window.Main?.init?.selectSerInfo)).catch(() => false);
+      if (ready) break;
+    }
+    await page.waitForTimeout(1000);
+  }
   if (!lf) throw new Error("indexlogin.html frame not found after login");
 
-  const picked = await lf.evaluate((srvQuery) => {
+  const picked = await lf.evaluate(async (srvQuery) => {
     const mi = window.Main?.init;
     if (!mi) return null;
-    const list = mi.list || mi.serList || [];
+
+    let list = Array.isArray(mi.serverlist) ? mi.serverlist : [];
+    if (list.length === 0 && mi.openId) {
+      try {
+        const res = await fetch(`/games/service.php?account=${encodeURIComponent(mi.openId)}`);
+        const data = await res.json();
+        if (Array.isArray(data?.serverlist)) list = data.serverlist;
+      } catch (_) {}
+    }
+
     const q = srvQuery.toUpperCase();
     const numMatch = q.match(/(\d+)/);
     const numStr = numMatch ? numMatch[1] : "";
@@ -94,39 +107,50 @@ async function loginAndBoot(page) {
     if (!found && numStr) {
       const idx = Number(numStr);
       found = {
+        ...(mi.selectSerInfo || {}),
         srvname: `S${idx}`,
-        ip: "202.189.18.106",
+        ip: mi.selectSerInfo?.ip || "202.189.18.106",
         port: String(9000 + idx),
         index: idx,
         status: 0,
         ID: idx,
-        pf: "test",
-        aid: idx,
-        opentime: "2023-09-07 00:00:00"
+        pf: mi.selectSerInfo?.pf || "test",
+        aid: idx
       };
     }
 
     if (found) {
-      mi.selectSerInfo = found;
+      if (typeof mi.onClickList2 === "function") mi.onClickList2({ item: found });
+      else mi.selectSerInfo = found;
       if (mi.serviceLabel) mi.serviceLabel.text = found.srvname || found.name || q;
     }
-    return found ? { name: found.srvname || found.name, port: found.port, id: found.ID } : null;
+    if (typeof mi.closeGongGaoFuncton === "function") mi.closeGongGaoFuncton();
+    if (typeof mi.onButtonClick === "function") mi.onButtonClick();
+
+    return found ? { name: found.srvname || found.name, port: found.port, id: found.ID, clickedStart: typeof mi.onButtonClick === "function" } : null;
   }, SERVER);
 
   console.log(`[BOOT] Selected server:`, picked || SERVER);
-  await page.mouse.click(270, 660);
+  if (!picked?.clickedStart) {
+    await page.mouse.click(478, 178).catch(() => {});
+    await page.waitForTimeout(300);
+    await page.mouse.click(270, 660).catch(() => {});
+  }
 
   let gameFrame = null;
   for (let i = 0; i < 60; i++) {
-    gameFrame = page.frames().find((f) => f.url().includes("index.html"));
-    if (gameFrame) {
-      const ok = await gameFrame.evaluate(() => Boolean(
+    const candidate = page.frames().find((f) => f.url().includes("index.html"));
+    if (candidate) {
+      const ok = await candidate.evaluate(() => Boolean(
         window.Actor?.actorID &&
         window.GlobalConfig?.ItemConfig &&
         window.UserBag?.ins?.()?.bagModel?.[0] &&
         window.SoloBossSys?.ins
       )).catch(() => false);
-      if (ok) break;
+      if (ok) {
+        gameFrame = candidate;
+        break;
+      }
     }
     await page.waitForTimeout(1500);
   }
@@ -183,7 +207,8 @@ async function runSession() {
 
   let browser = null;
   let startLf = null;
-  let lastLogAt = 0;
+  const sessionBootAt = Date.now();
+  let lastLogAt = Date.now();
 
   while (Date.now() - startMs < maxMs) {
     try {
@@ -203,9 +228,16 @@ async function runSession() {
       const gameFrame = await loginAndBoot(page);
       const initSnap = await ensureIn56172(gameFrame);
       if (startLf === null) startLf = initSnap.lf;
+      lastLogAt = Date.now();
       console.log(`[AFK] Logged in: ${initSnap.name} (ID ${initSnap.actorID}) | Power ${initSnap.power} | 灵符 ${fmtNum(initSnap.lf)} | Map ${initSnap.fbId}`);
+      if (initSnap.enteredNow) {
+        console.log(`[AFK] Sent enter fbID=${TARGET_FB_ID} (was in ${initSnap.fbId})`);
+      }
 
       while (Date.now() - startMs < maxMs) {
+        await page.waitForTimeout(REENTER_CHECK_MS);
+        if (Date.now() - startMs >= maxMs) break;
+
         if (kickedMsg) {
           console.warn(`[WARN] Dialog/Kick detected: ${kickedMsg}`);
           if (STOP_ON_KICK) return;
@@ -225,15 +257,13 @@ async function runSession() {
         const now = Date.now();
         if (now - lastLogAt >= STATUS_LOG_MS) {
           lastLogAt = now;
-          const elapsedMin = Math.max(1, (now - startMs) / 60000);
+          const elapsedMin = Math.max(0.1, (now - sessionBootAt) / 60000);
           const gained = snap.lf - startLf;
           const perMin = gained / elapsedMin;
           console.log(
             `[STAT ${elapsedMin.toFixed(1)}m] Map=${snap.fbId} | 灵符=${fmtNum(snap.lf)} (+${fmtNum(gained)}, ~${fmtNum(perMin)}/phút)`
           );
         }
-
-        await page.waitForTimeout(REENTER_CHECK_MS);
       }
     } catch (err) {
       console.error(`[ERROR] Session error:`, err?.message || err);
