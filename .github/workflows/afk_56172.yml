@@ -1,0 +1,43 @@
+name: AFK fbID 56172 (ZhaoCai)
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: "Thời lượng chạy (tối đa ~335 phút mỗi lượt)"
+        required: false
+        default: "335"
+  schedule:
+    # Tự chạy lại ca mới mỗi 6 tiếng (lưu ý giới hạn 2,000 phút/tháng với Private Repo miễn phí)
+    - cron: "5 */6 * * *"
+
+concurrency:
+  group: afk-56172-single-session
+  cancel-in-progress: true
+
+jobs:
+  afk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright & Chromium
+        run: |
+          npm install
+          npx playwright install chromium --with-deps
+
+      - name: Run AFK 56172 runner
+        env:
+          LT_USER: ${{ secrets.LT_USER }}
+          LT_PASS: ${{ secrets.LT_PASS }}
+          LT_SERVER: ${{ secrets.LT_SERVER || 'S2' }}
+          LT_DURATION_MIN: ${{ github.event.inputs.duration_minutes || '335' }}
+        run: npm start
