@@ -7,9 +7,10 @@ on:
         description: "Thời lượng chạy (tối đa ~335 phút mỗi lượt)"
         required: false
         default: "335"
-  schedule:
-    # Tự chạy lại ca mới mỗi 6 tiếng (lưu ý giới hạn 2,000 phút/tháng với Private Repo miễn phí)
-    - cron: "5 */6 * * *"
+  # Đã tạm tắt lịch cron mặc định vì server 202.189.18.106:81 chặn/timeout kết nối từ runner Azure US của GitHub.
+  # Nếu chuyển sang self-hosted runner (VN/Asia), có thể bỏ comment 2 dòng dưới để tự chạy mỗi 6h:
+  # schedule:
+  #   - cron: "5 */6 * * *"
 
 concurrency:
   group: afk-56172-single-session
