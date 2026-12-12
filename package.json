@@ -1,0 +1,13 @@
+{
+  "name": "lt-afk-56172",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless 24/24 AFK runner for fbID=56172 (ZhaoCai) on 202.189.18.106:81",
+  "scripts": {
+    "start": "node afk_56172.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.58.2"
+  }
+}
