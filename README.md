@@ -7,9 +7,8 @@ Thư mục này chạy nhân vật headless qua Playwright Node.js (không cần
 ## ⚠️ Lưu ý cực quan trọng về **Vercel vs GitHub Actions**
 
 - **Vercel:** **Không treo AFK 24/24 được.** Gói Vercel Free (Hobby) cắt mọi hàm serverless sau **10–60 giây** và Cron chỉ chạy 1 lần/ngày, không giữ được phiên WebSocket liên tục.
-- **GitHub Actions:** **Chạy được**, mỗi job chạy tối đa **360 phút (6 tiếng)** nên workflow mặc định cấu hình chạy **335 phút** và tự lặp theo lịch `cron`.
-  - **Private Repo (gói GitHub Free):** Chỉ có **2,000 phút miễn phí/tháng** (~33 tiếng/tháng, không đủ chạy liên tục 24/24 suốt 30 ngày).
-  - **Không bao giờ** ghi thẳng mật khẩu vào code — luôn dùng **Repository Secrets**.
+- **GitHub Actions (cloud runner `ubuntu-latest`):** Đã test thực tế — máy chủ game `202.189.18.106:81` chặn/timeout kết nối từ dải IP Azure US của GitHub (`Preflight ... failed (10001ms): TimeoutError`), nên runner cloud mặc định không vào được game. Nếu muốn dùng GitHub Actions, cần trỏ `runs-on: self-hosted` (máy cá nhân hoặc VPS VN/Châu Á) rồi bật lại `schedule` trong `.github/workflows/afk_56172.yml`.
+- **Không bao giờ** ghi thẳng mật khẩu vào code — luôn dùng **Repository Secrets**.
 
 ---
 
